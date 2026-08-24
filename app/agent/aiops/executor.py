@@ -71,9 +71,11 @@ async def executor(state: PlanExecuteState) -> Dict[str, Any]:
 4. 返回执行结果
 
 注意：
+- 如果步骤涉及 order-service 故障，必须优先调用订单日志 MCP 工具，而不是凭经验回答
+- 若拿到 request_id，继续调用 get_request_log_context 串联同一请求的日志
 - 如果工具调用失败，请说明失败原因
 - 不要编造数据，只返回实际获取的信息
-- 执行结果要清晰、准确
+- 执行结果要保留关键时间、event、request_id、level、message 等证据
 - 专注于当前步骤，不要考虑其他任务"""),
             HumanMessage(content=f"请执行以下任务: {task}")
         ]

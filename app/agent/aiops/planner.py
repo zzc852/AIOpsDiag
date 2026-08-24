@@ -47,12 +47,14 @@ planner_prompt = ChatPromptTemplate.from_messages(
                 - 步骤描述要具体、可操作
                 - **如果有相关经验文档，请参考其中的方法和步骤制定计划**
 
-                示例输入："分析当前系统的性能问题"
-                示例输出（假设有对应工具）：
-                步骤1: 使用 get_metrics 工具收集系统的 CPU 和内存使用情况
-                步骤2: 使用 query_logs 工具检查最近的错误日志
-                步骤3: 使用 query_database 工具分析慢查询日志
-                步骤4: 综合以上信息生成性能分析报告
+                对于 order-service 的日志故障诊断，优先按以下顺序规划：
+                步骤1: 使用 get_order_log_source_info 确认真实日志源是否可用
+                步骤2: 使用 summarize_order_service_errors 或 search_order_service_logs 获取近期错误证据
+                步骤3: 若日志中有 request_id，使用 get_request_log_context 查看同一请求上下文
+                步骤4: 使用 retrieve_knowledge 查询对应 Runbook，再整理根因、置信度和人工处理建议
+
+                不要规划 CPU、内存、Prometheus、Grafana、Loki 或自动修复步骤；本项目只诊断
+                order-service 的真实 JSONL 日志，且 Agent 没有任何写入或重启权限。
             """).strip(),
         ),
         ("placeholder", "{messages}"),

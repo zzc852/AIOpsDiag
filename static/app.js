@@ -1176,7 +1176,7 @@ class SuperBizAgentApp {
     }
 
     // 发送智能运维请求（SSE 流式模式）
-    async sendAIOpsRequest(loadingMessageElement) {
+    async sendAIOpsRequest(loadingMessageElement, problem) {
         try {
             const response = await fetch(`${this.apiBaseUrl}/aiops`, {
                 method: 'POST',
@@ -1184,7 +1184,8 @@ class SuperBizAgentApp {
                     'Content-Type': 'application/json',
                 },
                 body: JSON.stringify({
-                    session_id: this.sessionId
+                    session_id: this.sessionId,
+                    problem: problem
                 })
             });
 
@@ -1269,8 +1270,9 @@ class SuperBizAgentApp {
                                             } else if (sseMessage.type === 'complete') {
                                                 // 处理完成事件
                                                 console.log('AI Ops 诊断完成');
-                                                if (sseMessage.response) {
-                                                    fullResponse += `\n\n${sseMessage.response}`;
+                                                const report = sseMessage.diagnosis?.report || sseMessage.response;
+                                                if (report) {
+                                                    fullResponse += `\n\n## 🎯 诊断报告\n\n${report}`;
                                                 }
                                                 this.updateAIOpsMessage(loadingMessageElement, fullResponse, []);
                                                 return true;
@@ -1339,8 +1341,9 @@ class SuperBizAgentApp {
                                         } else if (sseMessage.type === 'complete') {
                                             // 处理完成事件
                                             console.log('AI Ops 诊断完成，最终内容长度:', fullResponse.length);
-                                            if (sseMessage.response) {
-                                                fullResponse += `\n\n${sseMessage.response}`;
+                                            const report = sseMessage.diagnosis?.report || sseMessage.response;
+                                            if (report) {
+                                                fullResponse += `\n\n## 🎯 诊断报告\n\n${report}`;
                                             }
                                             // 使用最终的完整内容更新消息
                                             this.updateAIOpsMessage(loadingMessageElement, fullResponse, []);
@@ -1588,8 +1591,13 @@ class SuperBizAgentApp {
             return;
         }
 
+        const problem = this.messageInput && this.messageInput.value.trim()
+            ? this.messageInput.value.trim()
+            : '请检查 order-service 最近的错误日志，判断是否存在订单创建故障并给出处理建议。';
+
         // 新建对话
         this.newChat();
+        this.addMessage('user', problem);
         
         // 添加"分析中..."的消息（带旋转动画）
         const loadingMessage = this.addLoadingMessage('分析中...');
@@ -1600,7 +1608,7 @@ class SuperBizAgentApp {
         this.updateUI();
 
         try {
-            await this.sendAIOpsRequest(loadingMessage);
+            await this.sendAIOpsRequest(loadingMessage, problem);
         } catch (error) {
             console.error('智能运维分析失败:', error);
             // 更新消息为错误信息

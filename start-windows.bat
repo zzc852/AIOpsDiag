@@ -77,19 +77,19 @@ timeout /t 10 /nobreak >nul
 echo [OK] Milvus started
 echo.
 
-echo [4/6] Starting CLS MCP server...
+echo [4/6] Starting demo order-service...
+start "Demo Order Service" "%PY%" -m uvicorn demo_order_service.main:app --host 127.0.0.1 --port 9100
+timeout /t 2 /nobreak >nul
+echo [OK] Demo order-service started
+echo.
+
+echo [5/6] Starting Order Log MCP server...
 start "CLS MCP Server" "%PY%" "mcp_servers\cls_server.py"
 timeout /t 2 /nobreak >nul
-echo [OK] CLS MCP server started
+echo [OK] Order Log MCP server started
 echo.
 
-echo [5/6] Starting Monitor MCP server...
-start "Monitor MCP Server" "%PY%" "mcp_servers\monitor_server.py"
-timeout /t 2 /nobreak >nul
-echo [OK] Monitor MCP server started
-echo.
-
-echo [6/6] Starting FastAPI...
+echo [6/6] Starting AIOps FastAPI...
 start "SuperBizAgent API" "%PY%" -m uvicorn app.main:app --host 0.0.0.0 --port 9900
 echo [INFO] Waiting for API startup...
 timeout /t 15 /nobreak >nul

@@ -43,7 +43,9 @@ poetry.lock
 .codebuddy/
 
 # Environment
-.env.local
+.env
+.env.*
+!.env.example
 
 # Logs
 logs/
@@ -77,4 +79,3 @@ dmypy.json
 
 # Ruff
 .ruff_cache/
-

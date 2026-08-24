@@ -1,358 +1,147 @@
-本项目是一个基于大语言模型的 Agent 应用实践项目，主要围绕 RAG 问答、多轮对话、工具调用和运维诊断流程进行设计与实现。项目后端使用 FastAPI 构建接口服务，结合 LangChain、LangGraph 完成 Agent 流程编排，并使用 Milvus 作为向量数据库实现文档检索增强。
+# AIOpsDiag：日志驱动的订单服务诊断 Agent
 
-该项目主要用于学习和实践智能 Agent 系统的完整开发流程，包括大模型接入、知识库构建、向量检索、流式输出、工具调用、状态图编排以及简单的 Web 交互界面。
+这是一个面向 AIOps 学习与演示的智能诊断系统。它把独立运行的
+`order-service` 作为被运维对象：订单服务写入 SQLite 并产生真实运行日志；
+AIOps Agent 通过 MCP 读取这些日志，结合 RAG Runbook，以 LangGraph 的
+Planner → Executor → Replanner 流程形成可追溯的诊断报告。
 
-## 项目背景
+> 系统只读日志并给出处置建议；不会自动修改订单、数据库、配置或服务进程。
 
-在学习大模型应用开发和 Agent 系统设计的过程中，实现一个相对完整的后端项目，而不是只停留在单接口调用或简单聊天 Demo。因此本项目以“知识库问答 + Agent 工具调用 + 运维诊断流程”为主要场景，尝试将 RAG、MCP 工具接入和 Plan-Execute-Replan 思路结合起来。
+## 项目解决的问题
 
-项目重点关注以下几个方面：
+运维人员看到“订单创建失败”时，需要手动找错误日志、检查同一请求的上下文、
+再查排障手册。本项目把这一过程编排为 Agent 工作流：
 
-- 如何将大模型能力封装为稳定的后端服务
-- 如何实现基于文档的 RAG 问答流程
-- 如何通过 LangGraph 组织 Agent 的执行状态
-- 如何让 Agent 根据任务进行计划、执行和重新规划
-- 如何通过 MCP 接入外部工具，例如日志查询和监控数据查询
-- 如何实现支持流式输出的 API 和前端交互
+```text
+运维人员描述故障
+        ↓
+Planner 制定排查步骤
+        ↓
+Order Log MCP 检索真实运行日志
+        ↓
+RAG 检索对应 Runbook
+        ↓
+Replanner 判断证据是否充分
+        ↓
+SSE 实时输出结构化诊断报告
+```
 
-## 主要功能
+## 角色与数据来源
 
-### 多轮对话
+| 角色 | 对应实现 | 作用 |
+|---|---|---|
+| 被运维对象 | `demo_order_service/` | 接收订单、写入 SQLite、记录实际运行日志 |
+| 日志工具 | `mcp_servers/cls_server.py` | 查询 `logs/order-service.jsonl`，不产生 Mock 日志 |
+| 运维 Agent | `app/agent/aiops/` | 规划排查、调用工具、整理证据与建议 |
+| 运维 Runbook | `aiops-docs/` + Milvus | 提供故障现象、排查步骤和处置建议 |
 
-项目支持基础的多轮问答能力，并提供普通返回和流式返回两种方式。流式输出使用 SSE 实现，前端可以实时展示模型生成内容。
+故障场景是可控注入的，方便演示；但错误日志由订单服务执行真实网络请求或 SQLite
+操作时产生，日志 MCP Server 不会随机生成任何 CPU、内存或错误数据。
 
-### RAG 文档问答
+## 可演示的故障
 
-支持上传 Markdown 文档，并对文档进行切分、向量化和索引存储。用户提问时，系统会先从 Milvus 中检索相关文档片段，再将检索结果作为上下文交给大模型生成回答。
+| 场景 | 订单服务的真实行为 | 日志中的关键事件 |
+|---|---|---|
+| 正常下单 | 将订单写入 SQLite | `create_order_received` → `order_created` |
+| 库存依赖不可用 | 请求没有监听的库存地址并捕获连接异常 | `inventory_dependency_unavailable` |
+| 数据库不可用 | SQLite 打开不可用路径并捕获 `OperationalError` | `database_write_failed` |
 
-RAG 流程主要包括：
+## 核心技术
 
-1. 文档上传
-2. 文档切分
-3. 向量化处理
-4. 写入 Milvus
-5. 用户问题向量检索
-6. 构造 Prompt
-7. 调用大模型生成回答
-
-### Agent 运维诊断流程
-
-项目中实现了一个简单的 AIOps Agent，用于模拟运维故障诊断流程。整体思路参考 Plan-Execute-Replan 模式：
-
-1. Planner 根据当前任务制定诊断计划
-2. Executor 按步骤执行，并调用对应工具
-3. Replanner 根据执行结果判断是否继续、调整计划或结束
-4. 最终生成诊断结果和处理建议
-
-该部分主要用于练习 Agent 状态管理、工具调用和任务拆解能力。
-
-### MCP 工具接入
-
-项目通过 MCP 协议接入了外部工具服务，主要包括：
-
-- 日志查询工具
-- 监控数据查询工具
-
-Agent 在执行诊断任务时，可以根据当前步骤选择调用对应工具，从而模拟真实场景中的“观察数据、分析问题、给出结论”的过程。
-
-### Web 页面
-
-项目提供了一个简单的 Web 页面，用于测试普通问答、流式对话和运维诊断功能。前端使用静态 HTML、CSS 和 JavaScript 实现，主要用于演示接口调用效果。
-
-## 技术栈
-
-后端框架：
-
-- FastAPI
-- Uvicorn
-- Pydantic
-
-大模型与 Agent 框架：
-
-- LangChain
-- LangGraph
-- DashScope / 通义千问
-
-向量检索：
-
-- Milvus
-- 文档切分
-- Embedding 向量化
-
-工具调用：
-
-- MCP
-- 自定义 MCP Server
-
-前端：
-
-- HTML
-- CSS
-- JavaScript
-- SSE 流式输出
-
-工程化：
-
-- uv / pip
-- Docker Compose
-- Makefile
-- Loguru
+- FastAPI + SSE：AIOps 接口和前端诊断过程展示
+- LangGraph：Planner、Executor、Replanner 状态图
+- LangChain / 通义千问：工具选择、计划和报告生成
+- MCP：将日志检索能力暴露给 Agent
+- Milvus：存储并检索故障 Runbook
+- SQLite：订单服务的真实本地持久化
 
 ## 项目结构
 
 ```text
-super_biz_agent_py/
-├── app/
-│   ├── main.py
-│   ├── config.py
-│   ├── api/
-│   │   ├── chat.py
-│   │   ├── aiops.py
-│   │   ├── file.py
-│   │   └── health.py
-│   ├── services/
-│   │   ├── rag_agent_service.py
-│   │   ├── aiops_service.py
-│   │   ├── vector_store_manager.py
-│   │   ├── vector_embedding_service.py
-│   │   ├── vector_index_service.py
-│   │   ├── vector_search_service.py
-│   │   └── document_splitter_service.py
-│   ├── agent/
-│   │   ├── mcp_client.py
-│   │   └── aiops/
-│   │       ├── planner.py
-│   │       ├── executor.py
-│   │       ├── replanner.py
-│   │       ├── state.py
-│   │       └── utils.py
-│   ├── models/
-│   │   ├── aiops.py
-│   │   ├── document.py
-│   │   ├── request.py
-│   │   └── response.py
-│   ├── tools/
-│   │   ├── knowledge_tool.py
-│   │   └── time_tool.py
-│   ├── core/
-│   │   ├── llm_factory.py
-│   │   └── milvus_client.py
-│   └── utils/
-│       └── logger.py
-├── static/
-│   ├── index.html
-│   ├── app.js
-│   └── styles.css
-├── mcp_servers/
-│   ├── cls_server.py
-│   ├── monitor_server.py
-│   └── README.md
-├── aiops-docs/
-├── logs/
-├── uploads/
-├── volumes/
-├── vector-database.yml
-├── pyproject.toml
-├── uv.lock
-├── Makefile
-├── start-windows.bat
-├── stop-windows.bat
-└── README.md
+app/                         # AIOps Agent、RAG、SSE API
+demo_order_service/          # 独立运行的被运维订单服务
+  main.py                    # 下单、SQLite 持久化、可控故障、JSONL 日志
+mcp_servers/cls_server.py    # 订单服务日志 MCP（端口 8003）
+aiops-docs/                  # RAG Runbook
+tests/                        # 订单服务和日志 MCP 的集成测试
 ```
 
-## 环境要求
+## 快速启动
 
-- Python 3.10+
-- Docker / Docker Desktop
-- Milvus
-- DashScope API Key
+### 1. 准备配置
 
+创建 `.env`，至少配置 DashScope Key：
 
+```dotenv
+DASHSCOPE_API_KEY=your-key
+```
 
-
-
-### 1. 创建虚拟环境
-
-使用 uv：
+### 2. 安装依赖并启动 Milvus
 
 ```bash
-pip install uv
-uv venv
-source .venv/bin/activate
-uv pip install -e .
-```
-
-Windows PowerShell：
-
-```powershell
-pip install uv
-uv venv
-.venv\Scripts\activate
-uv pip install -e .
-```
-
-也可以使用 pip：
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -e .
-```
-
-Windows PowerShell：
-
-```powershell
-python -m venv .venv
-.venv\Scripts\activate
-pip install -e .
-```
-
-### 2. 启动 Milvus
-
-```bash
+uv sync
 docker compose -f vector-database.yml up -d
 ```
 
-### 3. 启动 MCP 服务
+### 3. 启动三个服务
 
-日志查询服务：
-
-```bash
-python mcp_servers/cls_server.py
-```
-
-监控数据服务：
+在三个终端分别执行：
 
 ```bash
-python mcp_servers/monitor_server.py
+uv run uvicorn demo_order_service.main:app --port 9100
+uv run python mcp_servers/cls_server.py
+uv run uvicorn app.main:app --port 9900
 ```
 
-### 4. 启动 FastAPI 服务
+也可在完成 `uv sync` 后执行：
 
 ```bash
-python -m uvicorn app.main:app --host 0.0.0.0 --port 9900
+make start
 ```
 
-启动后可以访问：
+### 4. 上传 Runbook
 
-```text
-http://localhost:9900
+```bash
+for file in aiops-docs/*.md; do
+  curl -X POST http://127.0.0.1:9900/api/upload -F "file=@$file"
+done
 ```
 
-接口文档地址：
+### 5. 制造一个可诊断的订单故障
 
-```text
-http://localhost:9900/docs
-```
-## RAG 实现思路
+```bash
+curl -X POST http://127.0.0.1:9100/admin/fault-mode \
+  -H 'Content-Type: application/json' \
+  -d '{"mode":"database_unavailable"}'
 
-项目中的 RAG 模块主要由以下几个部分组成：
-
-### 文档处理
-
-上传文档后，系统会读取文档内容，并按照设定的 chunk 大小进行切分。切分时会保留一定 overlap，减少语义被截断的问题。
-
-### 向量化
-
-切分后的文本片段会调用 Embedding 模型生成向量表示。
-
-### 向量存储
-
-生成的向量会写入 Milvus，保存文本内容、向量信息和相关元数据。
-
-### 检索增强
-
-用户提问时，系统会将问题转换为向量，并在 Milvus 中进行相似度检索，取出 Top-K 相关内容。
-
-### 回答生成
-
-检索结果会作为上下文拼接到 Prompt 中，再调用大模型生成最终回答。
-
-## Agent 诊断流程设计
-
-AIOps Agent 的核心流程由 LangGraph 组织，主要包含三个节点：
-
-### Planner
-
-负责根据任务目标生成初始诊断计划。例如需要检查日志、查询监控指标、分析异常时间点等。
-
-### Executor
-
-负责执行当前步骤。如果当前步骤需要外部数据，则通过 MCP Client 调用对应工具。
-
-### Replanner
-
-负责根据执行结果判断下一步操作。如果信息不足，则继续补充诊断步骤；如果已经能够定位问题，则生成结论。
-
-整体流程如下：
-
-```text
-用户发起诊断任务
-        |
-        v
-Planner 生成诊断计划
-        |
-        v
-Executor 执行当前步骤
-        |
-        v
-调用 MCP 工具获取数据
-        |
-        v
-Replanner 判断是否继续
-        |
-        v
-输出诊断结果
+curl -X POST http://127.0.0.1:9100/orders \
+  -H 'Content-Type: application/json' \
+  -d '{"product_name":"keyboard","quantity":1}'
 ```
 
-## MCP 工具说明
+### 6. 请求诊断
 
-项目中实现了两个简单的 MCP Server：
-
-```text
-mcp_servers/cls_server.py
-mcp_servers/monitor_server.py
+```bash
+curl -N -X POST http://127.0.0.1:9900/api/aiops \
+  -H 'Content-Type: application/json' \
+  -d '{"session_id":"demo-db-1","problem":"订单创建失败，请检查最近日志并定位原因。"}'
 ```
 
-主要用于模拟运维场景下的工具调用：
+前端地址：`http://127.0.0.1:9900`。输入故障描述后点击 **AI Ops**，即可查看
+Planner、Executor、Replanner 的流式过程和最终报告。
 
-- 查询日志
-- 查询监控指标
-- 返回模拟诊断数据
+## MCP 日志工具
 
-Agent 不直接写死工具逻辑，而是通过 MCP Client 调用外部工具服务，这样可以让 Agent 和工具实现解耦，后续也方便扩展新的工具。
+| 工具 | 用途 |
+|---|---|
+| `get_order_log_source_info` | 检查真实订单服务日志是否存在 |
+| `summarize_order_service_errors` | 统计近期 ERROR 事件 |
+| `search_order_service_logs` | 按关键词、级别、request_id 搜索日志 |
+| `get_request_log_context` | 查看同一请求的完整上下文 |
 
-## 项目收获
+## 项目边界
 
-通过这个项目，我主要练习了以下内容：
-
-- FastAPI 后端接口开发
-- 大模型 API 接入
-- LangChain 基础组件使用
-- LangGraph 状态图编排
-- RAG 文档问答流程实现
-- Milvus 向量数据库使用
-- SSE 流式输出
-- MCP 工具调用
-- Agent 任务规划与执行流程
-- Docker Compose 管理基础服务
-
-这个项目虽然还不是完整的生产级系统，但覆盖了 Agent 应用开发中比较核心的几个模块，对我理解大模型应用后端开发、RAG 系统和工具调用流程有比较大的帮助。
-
-## 后续优化方向
-
-后续可以继续从以下方向完善：
-
-- 增加用户登录和会话管理
-- 优化文档切分策略
-- 支持更多格式的文档上传，例如 PDF、DOCX
-- 增加检索结果重排序
-- 增加 Agent 执行过程可视化
-- 接入更多真实工具，例如数据库查询、告警平台、工单系统
-- 增加单元测试和接口测试
-- 完善异常处理和日志追踪
-- 增加 Docker 一键部署配置
-
-## 说明
-
-本项目主要用于个人学习和实习求职展示，重点是展示 RAG、Agent、LangGraph、MCP 和 FastAPI 后端开发相关能力。
+- 这不是生产监控平台，也不接入 Prometheus、Grafana 或 Loki。
+- 这是一个可复现的日志驱动故障诊断演练环境。
+- 故障由演示接口控制注入，但日志、SQLite 错误和下游连接错误均由实际运行过程产生。
+- Agent 只生成诊断和处置建议，最终执行仍由人工完成。

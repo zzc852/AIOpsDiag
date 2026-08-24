@@ -53,7 +53,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["app*"]
+include = ["app*", "demo_order_service*"]
 
 
 
@@ -115,6 +115,8 @@ addopts = [
     "-q",
     "--strict-markers",
     "--cov=app",
+    "--cov=demo_order_service",
+    "--cov=mcp_servers",
     "--cov-report=term-missing",
     "--cov-report=html",
 ]
@@ -125,7 +127,7 @@ python_functions = ["test_*"]
 asyncio_mode = "auto"
 
 [tool.coverage.run]
-source = ["app"]
+source = ["app", "demo_order_service", "mcp_servers"]
 omit = [
     "*/tests/*",
     "*/test_*.py",

@@ -101,6 +101,9 @@ response_prompt = ChatPromptTemplate.from_messages(
                 - 基于实际数据，不要编造
                 - 如果某些步骤失败，要诚实说明
                 - 使用 Markdown 格式
+                - 必须包含：事件摘要、日志证据、根因分析（含置信度）、人工处理建议、诊断边界
+                - 日志证据至少保留时间、request_id、event、level 与 message；没有证据时明确写“证据不足”
+                - 不得声称已重启服务、修改数据库、修复订单或执行其他自动操作
             """).strip(),
         ),
         ("placeholder", "{messages}"),

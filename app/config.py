@@ -3,7 +3,8 @@
 使用 Pydantic Settings 实现类型安全的配置管理
 """
 
-from typing import Dict, Any
+from typing import Any
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -43,22 +44,19 @@ class Settings(BaseSettings):
     chunk_overlap: int = 100
 
     # MCP 服务配置
+    #
+    # V2 仅保留订单服务日志 MCP。监控 MCP 的随机数据不再参与诊断，避免
+    # Agent 将模拟指标当作真实观测结果。
     mcp_cls_transport: str = "streamable-http"
     mcp_cls_url: str = "http://localhost:8003/mcp"
-    mcp_monitor_transport: str = "streamable-http"
-    mcp_monitor_url: str = "http://localhost:8004/mcp"
 
     @property
-    def mcp_servers(self) -> Dict[str, Dict[str, Any]]:
+    def mcp_servers(self) -> dict[str, dict[str, Any]]:
         """获取完整的 MCP 服务器配置"""
         return {
-            "cls": {
+            "order_logs": {
                 "transport": self.mcp_cls_transport,
                 "url": self.mcp_cls_url,
-            },
-            "monitor": {
-                "transport": self.mcp_monitor_transport,
-                "url": self.mcp_monitor_url,
             }
         }
 
